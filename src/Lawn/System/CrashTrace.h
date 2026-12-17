@@ -1,10 +1,9 @@
 #ifndef __CRASHTRACE_H__
 #define __CRASHTRACE_H__
 
-// Tiny crash-diagnosis aid (Apple platforms): keeps a short ring of "breadcrumb" notes and the
-// name of the activity currently running. If the app is killed by a fatal signal, they are
-// written to Documents/pvz-crash.txt together with a raw backtrace, so a crash can be traced
-// from the Files app. Does nothing on other platforms.
+// Crash-diagnosis aid for Apple and Android: keeps a short ring of "breadcrumb" notes and
+// the name of the activity currently running. Fatal signals are written with a raw backtrace
+// to Documents on Apple platforms and the app-specific external files directory on Android.
 namespace CrashTrace
 {
 	void Install();									// once, at startup

@@ -22,6 +22,7 @@
 package io.github.wszqkzqk.pvzportable;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -31,6 +32,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.app.AlertDialog;
 import android.widget.RelativeLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
@@ -38,6 +40,8 @@ import android.window.OnBackInvokedDispatcher;
 import org.libsdl.app.SDLActivity;
 
 import java.io.File;
+
+import androidx.core.content.FileProvider;
 
 public class PvZPortableActivity extends SDLActivity {
     private static final String TAG = "PvZPortable";
@@ -59,6 +63,7 @@ public class PvZPortableActivity extends SDLActivity {
         super.onCreate(savedInstanceState);
         hideSystemUI();
         setupImeLayoutAdjustment();
+        offerPreviousCrashLog();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             mBackCallback = this::dispatchBackToSdl;
@@ -87,6 +92,47 @@ public class PvZPortableActivity extends SDLActivity {
             mBackCallback = null;
         }
         super.onDestroy();
+    }
+
+    private void offerPreviousCrashLog() {
+        File crashLog = new File(getExternalFilesDir(null), "pvz-crash.txt");
+        if (!crashLog.isFile() || crashLog.length() == 0) return;
+
+        android.content.SharedPreferences prefs =
+            getSharedPreferences("crash_report", MODE_PRIVATE);
+        if (prefs.getBoolean("prompted", false)) return;
+        prefs.edit().putBoolean("prompted", true).apply();
+
+        new AlertDialog.Builder(this)
+            .setTitle("Crash report available")
+            .setMessage("PvZ Portable saved a diagnostic report from the previous unexpected shutdown. Would you like to share it?")
+            .setPositiveButton("Share", (dialog, which) -> shareCrashLog(crashLog))
+            .setNegativeButton("Later", (dialog, which) -> { })
+            .show();
+    }
+
+    private void shareCrashLog(File crashLog) {
+        try {
+            Uri uri = FileProvider.getUriForFile(
+                this,
+                getPackageName() + ".fileprovider",
+                crashLog
+            );
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "PvZ Portable Android crash report");
+            send.putExtra(Intent.EXTRA_TEXT, "Crash report from PvZ Portable for Android.");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "Share crash report"));
+        } catch (Exception e) {
+            Log.e(TAG, "Unable to share crash report", e);
+            new AlertDialog.Builder(this)
+                .setTitle("Unable to share report")
+                .setMessage("The crash report is saved here: " + crashLog.getAbsolutePath())
+                .setPositiveButton("OK", null)
+                .show();
+        }
     }
 
     private void dispatchBackToSdl() {

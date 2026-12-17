@@ -4,11 +4,14 @@
 #include <cstdlib>
 #include <cstring>
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__ANDROID__)
 #include <execinfo.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
+#if defined(__ANDROID__)
+#include <SDL_system.h>
+#endif
 #endif
 
 namespace CrashTrace
@@ -34,7 +37,7 @@ namespace CrashTrace
 		va_end(aArgs);
 	}
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__ANDROID__)
 	static char					gPath[600] = {};
 	static struct sigaction		gOld[32];
 	static volatile bool		gInHandler = false;
@@ -98,10 +101,18 @@ namespace CrashTrace
 			return;
 		sInstalled = true;
 
+#if defined(__ANDROID__)
+		// App-specific external files directory: writable without storage permissions.
+		const char* aExternalPath = SDL_AndroidGetExternalStoragePath();
+		if (aExternalPath == nullptr || aExternalPath[0] == '\0')
+			return;
+		snprintf(gPath, sizeof(gPath), "%s/pvz-crash.txt", aExternalPath);
+#else
 		const char* aHome = getenv("HOME");
 		if (aHome == nullptr)
 			return;
 		snprintf(gPath, sizeof(gPath), "%s/Documents/pvz-crash.txt", aHome);
+#endif
 
 		for (const int aSig : kSignals)
 		{
