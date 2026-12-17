@@ -5,7 +5,11 @@
 #include <cstring>
 
 #if defined(__APPLE__) || defined(__ANDROID__)
+#if defined(__ANDROID__)
+#include <unwind.h>
+#else
 #include <execinfo.h>
+#endif
 #include <fcntl.h>
 #include <signal.h>
 #include <unistd.h>
@@ -73,10 +77,34 @@ namespace CrashTrace
 					WriteStr(aFd, "\n");
 				}
 
-				WriteStr(aFd, "backtrace:\n");
+				WriteStr(aFd, "backtrace:\\n");
+#if defined(__ANDROID__)
+				struct UnwindState
+				{
+					int fd;
+					int count;
+				};
+				UnwindState aState{ aFd, 0 };
+				auto aTraceFrame = [](_Unwind_Context* theContext, void* theArgument) -> _Unwind_Reason_Code
+				{
+					UnwindState* aTrace = static_cast<UnwindState*>(theArgument);
+					const uintptr_t aPc = static_cast<uintptr_t>(_Unwind_GetIP(theContext));
+					if (aPc != 0)
+					{
+						char aLine[64];
+						snprintf(aLine, sizeof(aLine), "  #%02d 0x%llx\\n", aTrace->count,
+							static_cast<unsigned long long>(aPc));
+						WriteStr(aTrace->fd, aLine);
+						++aTrace->count;
+					}
+					return aTrace->count >= 64 ? _URC_END_OF_STACK : _URC_NO_REASON;
+				};
+				_Unwind_Backtrace(aTraceFrame, &aState);
+#else
 				void* aFrames[64];
 				const int aCount = backtrace(aFrames, 64);
 				backtrace_symbols_fd(aFrames, aCount, aFd);
+#endif
 				close(aFd);
 			}
 		}
